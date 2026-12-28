@@ -2431,7 +2431,7 @@ pub(super) fn build_stream(off: &plx_base::task::OffFrame, rk: &str, part: &str,
                     dolby_vision_base_layer_only: dv_decision.presentation.declared().is_some()
                         && !super::uri_preflight::pipeline_carries_dolby_vision(dovi,
                             part_file_name(part).ends_with(".mkv"), env.caps.dv_matroska),
-                    pipeline_drops_dts: super::uri_preflight::pipeline_drops_dts(
+                    pipeline_drops_dts: !TRUST_TV_AUDIO && super::uri_preflight::pipeline_drops_dts(
                         &audio_codec,
                         env.edid_dts,
                         env.caps.dts_restored,
@@ -2440,7 +2440,7 @@ pub(super) fn build_stream(off: &plx_base::task::OffFrame, rk: &str, part: &str,
                     standard: super::uri_preflight::StandardDirectPlay {
                         video: source_decodable,
                         dolby_vision: dv_decision.presentation.refusal().is_none(),
-                        audio: audio_plays,
+                        audio: TRUST_TV_AUDIO || audio_plays,
                         // The same `streamable` Standard's own gate below reads: a container it has the
                         // server remux is not an original the pipeline may take whole.
                         container: streamable,
@@ -4430,6 +4430,10 @@ pub(super) fn audio_natively_plays_with(
 ) -> bool {
     caps.native_audio_track(codec, channels, sample_rate, mode == DirectPlayMode::Forced)
 }
+
+/// Fork: hand the TV's own player (Playback engine: Experimental) any audio codec, without asking
+/// the capability tables first. A track the TV rejects takes the existing fallback to Standard.
+const TRUST_TV_AUDIO: bool = true;
 
 /// Standard's audio verdict on an original the URI backend would hand to the set's own player: the
 /// set's decoder alone (the app's lossy decode is Standard's), and the stream WHOLE. Nothing strips a

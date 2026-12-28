@@ -560,6 +560,19 @@ pub fn gst_conf_dts_restored(conf: &str) -> bool {
         .any(|e| ranks.get(*e).is_some_and(|r| *r > 0))
 }
 
+/// Add DTS to a set whose device table has no row for it but whose `gstcool.conf` shows a DTS
+/// restore patch ranked `avdec_dca` back on. The patch edits the decoder ranks, not the table.
+/// Six channels: what a DTS core carries. Returns whether the row was added.
+pub fn apply_dts_restore(caps: &mut Caps, conf: &str) -> bool {
+    let ranked = parse_gst_ranks(conf).get("avdec_dca").is_some_and(|r| *r > 0);
+    if !ranked || caps.audio_has("dts") {
+        return false;
+    }
+    caps.audio.push_str(",dts");
+    caps.audio_channels.insert("dts".to_owned(), 6);
+    true
+}
+
 /// Drop `codec` from `caps.audio` and remove its channel ceiling (including the row Force Direct
 /// Play needs for DTS).
 fn drop_audio_codec(caps: &mut Caps, codec: &str) {
@@ -1758,6 +1771,9 @@ fn read_caps(files: &Files) -> (Caps, bool) {
                 let (gst_dropped, gst_unlisted) = match (files.read)(GST_CONF) {
                     Ok(conf) => {
                         c.dts_restored |= gst_conf_dts_restored(&conf);
+                        if apply_dts_restore(&mut c, &conf) {
+                            plx_base::eventlog::log("devcaps: dts added (avdec_dca restored, no table row)");
+                        }
                         apply_gst_decoders(&mut c, &conf)
                     }
                     Err(_) => (Vec::new(), Vec::new()),
@@ -2554,6 +2570,18 @@ mod tests {
         assert!(dropped.is_empty(), "{dropped:?}");
         assert_eq!(c, before);
         assert!(c.audio_has("dts") && c.forced_admits_dts());
+    }
+
+    #[test]
+    fn a_dts_restore_patch_adds_dts_the_table_lacks() {
+        let patched = GST_C1.replace("avdec_dca=0", "avdec_dca=290");
+        let mut c = native_set();
+        drop_audio_codec(&mut c, "dts");
+        assert!(!apply_dts_restore(&mut c, GST_C1), "a stock conf adds nothing");
+        assert!(!c.audio_has("dts"));
+        assert!(apply_dts_restore(&mut c, &patched));
+        assert!(c.audio_has("dts") && c.audio_supports("dts", 6));
+        assert!(!apply_dts_restore(&mut c, &patched), "added once");
     }
 
     #[test]
