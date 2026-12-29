@@ -2428,7 +2428,7 @@ pub(super) fn build_stream(off: &plx_base::task::OffFrame, rk: &str, part: &str,
                     video_bit_depth,
                     dolby_vision: dovi,
                     dolby_vision_mode: env.dolby_vision_mode,
-                    dolby_vision_base_layer_only: dv_decision.presentation.declared().is_some()
+                    dolby_vision_base_layer_only: !TRUST_TV_VIDEO && dv_decision.presentation.declared().is_some()
                         && !super::uri_preflight::pipeline_carries_dolby_vision(dovi,
                             part_file_name(part).ends_with(".mkv"), env.caps.dv_matroska),
                     pipeline_drops_dts: !TRUST_TV_AUDIO && super::uri_preflight::pipeline_drops_dts(
@@ -4434,6 +4434,10 @@ pub(super) fn audio_natively_plays_with(
 /// Fork: hand the TV's own player (Playback engine: Experimental) any audio codec, without asking
 /// the capability tables first. A track the TV rejects takes the existing fallback to Standard.
 const TRUST_TV_AUDIO: bool = true;
+
+/// Fork: let the TV's own player take Dolby Vision originals that Standard would convert
+/// (Profile 7), or that the stock rule says it would show as the base layer only.
+const TRUST_TV_VIDEO: bool = true;
 
 /// Standard's audio verdict on an original the URI backend would hand to the set's own player: the
 /// set's decoder alone (the app's lossy decode is Standard's), and the stream WHOLE. Nothing strips a
