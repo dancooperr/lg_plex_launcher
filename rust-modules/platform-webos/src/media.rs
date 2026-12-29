@@ -215,6 +215,16 @@ impl OriginalQualifier for ProductQualifier {
         }
         let url = request.source_url.clone();
         let mut known = KnownSource::url_carrier(&request, url, SOURCE_VERDICT_TTL);
+        // Fork: an external text sidecar is drawn by the app over the TV's player. A picture
+        // sidecar (PGS, VobSub) has no text to draw and stays refused.
+        if request.requires_client_subtitle {
+            known.certified_subtitle_source = request.subtitle_source.clone().filter(|sub| {
+                !sub.embedded && SIDECAR_TEXT_CODECS.contains(&sub.codec.as_str())
+            });
+            if known.certified_subtitle_source.is_none() {
+                return Verdict::Refused(UriDecline::ClientSubtitle);
+            }
+        }
         if let Some(id) = u64::try_from(request.selection.audio_sid).ok().filter(|id| *id > 0) {
             let check = if !request.has_multiple_audio_tracks {
                 NativeTrackCheck::Sole
@@ -232,7 +242,15 @@ impl OriginalQualifier for ProductQualifier {
         }
         Verdict::Known(known)
     }
+
+    fn carries_client_subtitle(&self) -> bool {
+        true
+    }
 }
+
+/// Subtitle file formats the app's renderer draws.
+#[cfg(feature = "play-uri")]
+const SIDECAR_TEXT_CODECS: [&str; 8] = ["srt", "subrip", "ass", "ssa", "vtt", "webvtt", "smi", "sami"];
 
 /// What the composition decides about the URI product before a driver exists.
 #[cfg(feature = "play-uri")]
